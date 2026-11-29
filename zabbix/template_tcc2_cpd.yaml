@@ -1,0 +1,367 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: 1c2991e140ac4a8da61edc5e72de5876
+    name: Templates/Environment
+  templates:
+  - uuid: 5f283732850643baab671d5e7ce6c729
+    template: TCC2 Supabase ESP32
+    name: TCC2 - Monitoramento CPD (Supabase)
+    description: Le temperatura e umidade do CPD a partir do Supabase (projeto TCC-II). Somente leitura.
+    vendor:
+      name: TCC2 Thiago
+      version: 7.0-1
+    groups:
+    - name: Templates/Environment
+    items:
+    - uuid: f9882d1768194041bd5a9595de487945
+      name: 'Supabase: status bruto (JSON)'
+      type: HTTP_AGENT
+      key: supabase.status
+      delay: 1m
+      history: 1d
+      value_type: TEXT
+      trends: '0'
+      description: Consulta a funcao zabbix_status no Supabase (somente leitura). Os demais itens dependem deste.
+      url: '{$SUPABASE_URL}/rest/v1/rpc/zabbix_status'
+      posts: '{"p_token":"{$TOKEN_LEITURA}","p_dispositivo":"{$DISPOSITIVO}"}'
+      post_type: JSON
+      request_method: POST
+      headers:
+      - name: apikey
+        value: '{$SUPABASE_KEY}'
+      - name: Content-Type
+        value: application/json
+      tags:
+      - tag: component
+        value: coleta
+      triggers:
+      - uuid: a9fc109f54b641aea6b6034482d8440a
+        expression: nodata(/TCC2 Supabase ESP32/supabase.status,5m)=1
+        name: Zabbix nao consegue consultar o Supabase ha 5 min
+        priority: WARNING
+        description: Verificar acesso do servidor Zabbix a internet, chave {$SUPABASE_KEY} e token {$TOKEN_LEITURA}.
+    - uuid: c4b1ce098031484aa363786a7b00b537
+      name: Temperatura (media do minuto)
+      type: DEPENDENT
+      key: cpd.temperatura
+      delay: '0'
+      value_type: FLOAT
+      units: °C
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.temperatura
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: supabase.status
+      tags:
+      - tag: component
+        value: temperatura
+    - uuid: 415b988cd9244408899919846cadde12
+      name: Temperatura minima do minuto
+      type: DEPENDENT
+      key: cpd.temp_min
+      delay: '0'
+      value_type: FLOAT
+      units: °C
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.temp_min
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: supabase.status
+      tags:
+      - tag: component
+        value: temperatura
+    - uuid: acd3d3a483634b4abf813d326f0c4aaf
+      name: Temperatura maxima do minuto
+      type: DEPENDENT
+      key: cpd.temp_max
+      delay: '0'
+      value_type: FLOAT
+      units: °C
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.temp_max
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: supabase.status
+      tags:
+      - tag: component
+        value: temperatura
+    - uuid: 50888b24db7f4b789689a3eaa2453f00
+      name: Umidade (media do minuto)
+      type: DEPENDENT
+      key: cpd.umidade
+      delay: '0'
+      value_type: FLOAT
+      units: '%'
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.umidade
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: supabase.status
+      tags:
+      - tag: component
+        value: umidade
+    - uuid: 45b3b3fdda094342a08eda3df85e9901
+      name: Umidade minima do minuto
+      type: DEPENDENT
+      key: cpd.umid_min
+      delay: '0'
+      value_type: FLOAT
+      units: '%'
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.umid_min
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: supabase.status
+      tags:
+      - tag: component
+        value: umidade
+    - uuid: 9f6f0c2ae3de4dc1bd38077ab54016f4
+      name: Umidade maxima do minuto
+      type: DEPENDENT
+      key: cpd.umid_max
+      delay: '0'
+      value_type: FLOAT
+      units: '%'
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.umid_max
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: supabase.status
+      tags:
+      - tag: component
+        value: umidade
+    - uuid: cae420044ac5459daadd6307456af41d
+      name: Minutos desde a ultima leitura
+      type: DEPENDENT
+      key: cpd.minutos_atras
+      delay: '0'
+      value_type: FLOAT
+      units: min
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.minutos_atras
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: supabase.status
+      tags:
+      - tag: component
+        value: disponibilidade
+      triggers:
+      - uuid: 9ca5b00f1ebc4c219b87dca9f860793b
+        expression: last(/TCC2 Supabase ESP32/cpd.minutos_atras)>{$SEM_DADOS_MIN}
+        name: 'CPD: sensor sem enviar dados ha mais de {$SEM_DADOS_MIN} min'
+        priority: HIGH
+    - uuid: f6363d06d59a4646b1fc2b8c384a1b78
+      name: Sinal Wi-Fi (RSSI)
+      type: DEPENDENT
+      key: cpd.rssi
+      delay: '0'
+      value_type: FLOAT
+      units: dBm
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.rssi
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: supabase.status
+      tags:
+      - tag: component
+        value: dispositivo
+      triggers:
+      - uuid: bbd4df2cb00146f18d7094237e73d817
+        expression: avg(/TCC2 Supabase ESP32/cpd.rssi,10m)<-80
+        name: 'CPD: sinal Wi-Fi fraco no sensor (media 10 min < -80 dBm)'
+        priority: WARNING
+    - uuid: a851f304fd6a48d8ae074d8e29fcbf89
+      name: Amostras validas no minuto
+      type: DEPENDENT
+      key: cpd.amostras
+      delay: '0'
+      value_type: UNSIGNED
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.amostras
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: supabase.status
+      tags:
+      - tag: component
+        value: dispositivo
+    - uuid: aa1b3e6e958f42a3b10abd98297ebda1
+      name: Falhas de leitura no minuto
+      type: DEPENDENT
+      key: cpd.falhas
+      delay: '0'
+      value_type: UNSIGNED
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.falhas
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: supabase.status
+      tags:
+      - tag: component
+        value: dispositivo
+    - uuid: e5219cc13e844e07a0ef3b2fd08de1f5
+      name: Uptime do ESP32
+      type: DEPENDENT
+      key: cpd.uptime
+      delay: '0'
+      value_type: UNSIGNED
+      units: uptime
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.uptime_s
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: supabase.status
+      tags:
+      - tag: component
+        value: dispositivo
+    - uuid: c1788b32764a4010922fbd39ee70101c
+      name: Contador de boots
+      type: DEPENDENT
+      key: cpd.boot_count
+      delay: '0'
+      value_type: UNSIGNED
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.boot_count
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: supabase.status
+      tags:
+      - tag: component
+        value: dispositivo
+      triggers:
+      - uuid: 9f7e28dfc47449a7a17e3ff1189cd82e
+        expression: change(/TCC2 Supabase ESP32/cpd.boot_count)>0
+        name: 'CPD: ESP32 reiniciou'
+        priority: INFO
+        manual_close: 'YES'
+    - uuid: 0b1bf20bc1124524bfb3cc662872d321
+      name: Estado da regra - temperatura
+      type: DEPENDENT
+      key: cpd.alerta_temp
+      delay: '0'
+      value_type: UNSIGNED
+      description: Espelha o estado calculado no banco (3 leituras fora de 18-27 °C; normaliza com histerese).
+      valuemap:
+        name: Estado da regra
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.alerta_temp
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: supabase.status
+      tags:
+      - tag: component
+        value: temperatura
+      triggers:
+      - uuid: eb1beaaaf4714956a866ff32e60a1821
+        expression: last(/TCC2 Supabase ESP32/cpd.alerta_temp)=1
+        name: 'CPD: temperatura fora da faixa recomendada'
+        priority: HIGH
+    - uuid: c9ca6d72ab864a5b877cfdf874622a74
+      name: Estado da regra - umidade
+      type: DEPENDENT
+      key: cpd.alerta_umid
+      delay: '0'
+      value_type: UNSIGNED
+      description: Espelha o estado calculado no banco (3 leituras acima de 70%; normaliza com histerese).
+      valuemap:
+        name: Estado da regra
+      preprocessing:
+      - type: JSONPATH
+        parameters:
+        - $.alerta_umid
+        error_handler: DISCARD_VALUE
+      master_item:
+        key: supabase.status
+      tags:
+      - tag: component
+        value: umidade
+      triggers:
+      - uuid: d60616d95a7948d9a93b9d716cd1537f
+        expression: last(/TCC2 Supabase ESP32/cpd.alerta_umid)=1
+        name: 'CPD: umidade fora da faixa recomendada'
+        priority: HIGH
+    tags:
+    - tag: class
+      value: environment
+    macros:
+    - macro: '{$SUPABASE_URL}'
+      value: https://SEU-PROJETO.supabase.co
+    - macro: '{$SUPABASE_KEY}'
+      type: SECRET_TEXT
+      description: Chave publishable (a mesma do config.h). Nunca a secret.
+    - macro: '{$TOKEN_LEITURA}'
+      type: SECRET_TEXT
+      description: 'Gerado com: select public.criar_token_leitura(''zabbix'');'
+    - macro: '{$DISPOSITIVO}'
+      value: esp32-01
+    - macro: '{$SEM_DADOS_MIN}'
+      value: '5'
+    valuemaps:
+    - uuid: 5a9af7c07e404b06bb7857fea1b308d1
+      name: Estado da regra
+      mappings:
+      - value: '0'
+        newvalue: Normal
+      - value: '1'
+        newvalue: Alerta
+  graphs:
+  - uuid: a7292919599b4d769d911e4d4393d854
+    name: 'CPD: Temperatura (media, min, max)'
+    graph_items:
+    - color: F63100
+      item:
+        host: TCC2 Supabase ESP32
+        key: cpd.temperatura
+    - sortorder: '1'
+      color: 0080FF
+      item:
+        host: TCC2 Supabase ESP32
+        key: cpd.temp_min
+    - sortorder: '2'
+      color: FF8000
+      item:
+        host: TCC2 Supabase ESP32
+        key: cpd.temp_max
+  - uuid: 638912a965ba414cae84b204d9d436ea
+    name: 'CPD: Umidade (media, min, max)'
+    graph_items:
+    - color: 00A0A0
+      item:
+        host: TCC2 Supabase ESP32
+        key: cpd.umidade
+    - sortorder: '1'
+      color: 0080FF
+      item:
+        host: TCC2 Supabase ESP32
+        key: cpd.umid_min
+    - sortorder: '2'
+      color: FF8000
+      item:
+        host: TCC2 Supabase ESP32
+        key: cpd.umid_max

@@ -1,0 +1,117 @@
+{
+  "name": "TCC2 - Alerta CPD",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "alerta-cpd",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "name": "Webhook alerta",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "00000000-0000-0000-0000-000000000000",
+      "id": "8f7d4227-98ee-4a41-a485-453861aeafbe"
+    },
+    {
+      "parameters": {
+        "chatId": "SEU_CHAT_ID",
+        "text": "={{ (() => {\n  const b = $json.body;\n  const g = b.grandeza;\n  const nome = { temperatura: 'Temperatura', umidade: 'Umidade' };\n  const outra = g === 'temperatura' ? 'umidade' : g === 'umidade' ? 'temperatura' : null;\n  const estadoOutra = outra ? b[outra === 'temperatura' ? 'estado_temp' : 'estado_umid'] : null;\n  const temEstado = b.estado_temp !== undefined && b.estado_temp !== null;\n  const extras = [];\n  let titulo;\n  if (b.tipo === 'desvio') {\n    titulo = g === 'umidade' ? '💧⚠️ <b>DESVIO DE UMIDADE</b>' : g === 'temperatura' ? '🌡️⚠️ <b>DESVIO DE TEMPERATURA</b>' : '⚠️ <b>DESVIO AMBIENTAL</b>';\n    if (estadoOutra === 'alerta') extras.push(`⚠️ ${nome[outra]} também está em alerta.`);\n  } else if (b.tipo === 'normalizado') {\n    if (!g) {\n      titulo = '✅ <b>CONDIÇÕES NORMALIZADAS</b>';\n    } else if (temEstado && estadoOutra === 'alerta') {\n      titulo = `🔄 <b>ATUALIZAÇÃO: ${nome[g].toUpperCase()} NORMALIZADA</b>`;\n      extras.push(`⚠️ <b>${nome[outra]} continua em ALERTA.</b>`);\n    } else if (temEstado) {\n      titulo = '✅ <b>CONDIÇÕES NORMALIZADAS</b>';\n      extras.push('Temperatura e umidade dentro da faixa recomendada.');\n    } else {\n      titulo = `✅ <b>${nome[g].toUpperCase()} NORMALIZADA</b>`;\n    }\n  } else {\n    titulo = { sem_dados: '🚨 <b>DISPOSITIVO SEM DADOS</b>', reconectado: '🔌 <b>DISPOSITIVO VOLTOU A ENVIAR</b>' }[b.tipo] || b.tipo;\n  }\n  const quando = DateTime.fromISO(b.detectado_em).setZone('America/Cuiaba').toFormat('dd/MM/yyyy HH:mm:ss');\n  const linhas = [\n    titulo,\n    '',\n    `<b>Local:</b> ${b.unidade} (${b.dispositivo})`,\n    `<b>Severidade:</b> ${b.severidade}`,\n    `<b>Motivo:</b> ${b.motivo}`,\n    ...extras,\n  ];\n  if (b.temperatura !== null) linhas.push(`<b>Temperatura (média 1 min):</b> ${b.temperatura} °C`);\n  if (b.umidade !== null) linhas.push(`<b>Umidade (média 1 min):</b> ${b.umidade} %`);\n  linhas.push(`<b>Detectado em:</b> ${quando}`, `<i>Alerta #${b.alerta_id}</i>`);\n  return linhas.join('\\n');\n})() }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false
+        }
+      },
+      "name": "Enviar Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        280,
+        0
+      ],
+      "onError": "continueErrorOutput",
+      "id": "23289a35-5fa7-450e-83c3-6173bdd6b2dd"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://SEU-PROJETO.supabase.co/rest/v1/rpc/confirmar_alerta",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ p_alerta_id: $('Webhook alerta').item.json.body.alerta_id, p_telegram_message_id: ($json.result ? $json.result.message_id : $json.message_id) || null, p_sucesso: true }) }}",
+        "options": {}
+      },
+      "name": "Confirmar envio no Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        580,
+        -100
+      ],
+      "id": "86beb147-7de9-4df5-a0b6-00430f17dcbd"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://SEU-PROJETO.supabase.co/rest/v1/rpc/confirmar_alerta",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ p_alerta_id: $('Webhook alerta').item.json.body.alerta_id, p_sucesso: false }) }}",
+        "options": {}
+      },
+      "name": "Registrar falha no Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        580,
+        120
+      ],
+      "id": "d7f04d87-a920-4207-90fd-fd5831bd40ab"
+    }
+  ],
+  "connections": {
+    "Webhook alerta": {
+      "main": [
+        [
+          {
+            "node": "Enviar Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar Telegram": {
+      "main": [
+        [
+          {
+            "node": "Confirmar envio no Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar falha no Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

@@ -1,0 +1,149 @@
+{
+  "name": "TCC2 - Comando /status",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "name": "Telegram /status",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "CREDENCIAL_TELEGRAM",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// So responde ao chat autorizado e ao comando /status\nconst CHAT_AUTORIZADO = 'SEU_CHAT_ID';\nconst saida = [];\nfor (const item of $input.all()) {\n  const msg = item.json.message;\n  if (!msg || !msg.text) continue;\n  const comando = msg.text.trim().split(/[\\s@]/)[0].toLowerCase();\n  if (String(msg.chat.id) === CHAT_AUTORIZADO && comando === '/status') {\n    saida.push({ json: { chat_id: msg.chat.id } });\n  }\n}\nreturn saida;"
+      },
+      "name": "Filtrar /status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://SEU-PROJETO.supabase.co/rest/v1/rpc/status_atual",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {}
+      },
+      "name": "Consultar status_atual",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CREDENCIAL_SUPABASE",
+          "name": "Header Auth account 2"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// status_atual() devolve uma lista de dispositivos\nconst lista = $input.all().map(i => i.json).filter(d => d && d.dispositivo);\nconst estado = e => e === 'alerta' ? '⚠️ ALERTA' : '✅ normal';\nconst linhas = ['📊 <b>STATUS DO MONITORAMENTO</b>'];\nif (lista.length === 0) linhas.push('', 'Nenhum dispositivo ativo.');\nfor (const d of lista) {\n  linhas.push('', `<b>Local:</b> ${d.unidade} (${d.dispositivo})`);\n  if (!d.data_hora) { linhas.push('Ainda não há leituras válidas.'); continue; }\n  linhas.push(`<b>Última leitura:</b> ${d.data_hora} (há ${d.minutos_atras} min)`);\n  linhas.push(`🌡️ <b>Temperatura:</b> ${d.temperatura} °C (mín ${d.temp_min ?? '-'} / máx ${d.temp_max ?? '-'}) — ${estado(d.estado_temp)}`);\n  linhas.push(`💧 <b>Umidade:</b> ${d.umidade} % (mín ${d.umid_min ?? '-'} / máx ${d.umid_max ?? '-'}) — ${estado(d.estado_umid)}`);\n  if (d.sem_dados) linhas.push('🚨 <b>Dispositivo sem enviar dados no momento.</b>');\n}\nlinhas.push('', '<i>Valores = média do último minuto (amostras a cada 5 s).</i>');\nreturn [{ json: { chat_id: $('Filtrar /status').first().json.chat_id, texto: linhas.join('\\n') } }];"
+      },
+      "name": "Montar resposta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.texto }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "appendAttribution": false
+        }
+      },
+      "name": "Responder no Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "CREDENCIAL_TELEGRAM",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Telegram /status": {
+      "main": [
+        [
+          {
+            "node": "Filtrar /status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrar /status": {
+      "main": [
+        [
+          {
+            "node": "Consultar status_atual",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar status_atual": {
+      "main": [
+        [
+          {
+            "node": "Montar resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar resposta": {
+      "main": [
+        [
+          {
+            "node": "Responder no Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Cuiaba"
+  }
+}
