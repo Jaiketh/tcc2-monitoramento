@@ -3,6 +3,11 @@
 ##
 ## Get latest from https://github.com/github/gitignore/blob/main/VisualStudio.gitignore
 
+# --- TCC: credenciais locais e saidas do PlatformIO (nunca versionar) ---
+firmware/include/config.h
+firmware/.pio/
+firmware/.vscode/
+
 # User-specific files
 *.rsuser
 *.suo
